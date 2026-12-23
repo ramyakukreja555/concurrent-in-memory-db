@@ -2,9 +2,40 @@
 #include <unordered_map>
 #include <string>
 using namespace std;
+class Database
+{
+private:
+    unordered_map<string, string> data;
+
+public:
+    void set(const string &key, const string &value)
+    {
+        data[key] = value;
+    }
+    string get(const string &key)
+    {
+        auto it = data.find(key);
+        if (it != data.end())
+        {
+            return it->second;
+        }
+        else
+        {
+            return "Key not found";
+        }
+    }
+    bool remove(const string &key)
+    {
+        return data.erase(key)==1;
+    }
+    bool exists(const string &key)
+    {
+        return data.find(key) != data.end();
+    }
+};
 int main()
 {
-    unordered_map<string, string> database;
+    Database db;
     string command, key, value;
     while (true)
     {
@@ -14,37 +45,30 @@ int main()
         {
             cin >> key;
             cin >> value;
-            database[key] = value;
+            db.set(key, value);
             cout << "Value Stored Successfully" << endl;
         }
         else if (command == "GET")
         {
             cin >> key;
-            if (database.find(key) != database.end())
-            {
-                cout << database[key] << endl;
-            }
-            else
-            {
-                cout << "Key not found!";
-            }
+            cout << db.get(key) << endl;
         }
         else if (command == "DELETE")
         {
             cin >> key;
-            if (database.erase(key) == 1)
+            if (db.remove(key))
             {
-                cout << "key deleted successfully" << endl;
+                cout << "Key deleted successfully!" << endl;
             }
             else
             {
-                cout << "key not found" << endl;
+                cout << "Key not found" << endl;
             }
         }
         else if (command == "EXISTS")
         {
             cin >> key;
-            if (database.find(key) != database.end())
+            if (db.exists(key))
             {
                 cout << "True" << endl;
             }
