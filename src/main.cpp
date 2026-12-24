@@ -1,36 +1,110 @@
 #include <iostream>
 #include <unordered_map>
 #include <string>
+#include <optional>
+#include <list>
+#include <chrono>
+#include<sstream>
 using namespace std;
 class Database
 {
 private:
     unordered_map<string, string> data;
+    list<string> usageOrder;
+    unordered_map<string, list<string>::iterator> position;
+    unordered_map<string, chrono::steady_clock::time_point> expiryTime;
+    size_t capacity = 3;
 
 public:
-    void set(const string &key, const string &value)
+    void set(const string &key, const string &value, int ttl = 0)
     {
-        data[key] = value;
+        if (ttl < 0)
+            return;
+        if (data.find(key) != data.end())
+        {
+            data[key] = value;
+            usageOrder.erase(position[key]);
+            usageOrder.push_front(key);
+            position[key] = usageOrder.begin();
+        }
+        else
+        {
+            if (data.size() == capacity)
+            {
+                string lru = usageOrder.back();
+
+                usageOrder.pop_back();
+
+                data.erase(lru);
+                position.erase(lru);
+                expiryTime.erase(lru);
+            }
+
+            data[key] = value;
+            usageOrder.push_front(key);
+            position[key] = usageOrder.begin();
+        }
+        if (ttl > 0)
+        {
+            expiryTime[key] = chrono::steady_clock::now() + chrono::seconds(ttl);
+        }
+        else
+        {
+            expiryTime.erase(key);
+        }
     }
-    string get(const string &key)
+
+    std::optional<string> get(const string &key)
     {
         auto it = data.find(key);
         if (it != data.end())
         {
+            auto exp = expiryTime.find(key);
+            if (exp != expiryTime.end() && chrono::steady_clock::now() >= exp->second)
+            {
+                remove(key);
+                return nullopt;
+            }
+            usageOrder.erase(position[key]);
+            usageOrder.push_front(key);
+            position[key] = usageOrder.begin();
             return it->second;
         }
         else
         {
-            return "Key not found";
+            return std::nullopt;
         }
     }
     bool remove(const string &key)
     {
-        return data.erase(key)==1;
+        if (data.erase(key) == 1)
+        {
+            usageOrder.erase(position[key]);
+            position.erase(key);
+            expiryTime.erase(key);
+            return true;
+        }
+        return false;
     }
     bool exists(const string &key)
     {
-        return data.find(key) != data.end();
+        auto it = data.find(key);
+
+        if (it == data.end())
+        {
+            return false;
+        }
+
+        auto exp = expiryTime.find(key);
+
+        if (exp != expiryTime.end() &&
+            chrono::steady_clock::now() >= exp->second)
+        {
+            remove(key);
+            return false;
+        }
+
+        return true;
     }
 };
 int main()
@@ -43,15 +117,53 @@ int main()
         cin >> command;
         if (command == "SET")
         {
-            cin >> key;
-            cin >> value;
-            db.set(key, value);
-            cout << "Value Stored Successfully" << endl;
+            cin >> key >> value;
+
+            string ttlInput;
+            getline(cin, ttlInput);
+
+            stringstream ss(ttlInput);
+
+            int ttl = 0;
+            bool validTTL = true;
+
+            if (ss >> ttl)
+            {
+                string extra;
+                if (ss >> extra)
+                {
+                    validTTL = false;
+                }
+            }
+            else if (ttlInput.find_first_not_of(" \t\r") != string::npos)
+            {
+                validTTL = false;
+            }
+        
+
+            if (!validTTL||ttl < 0)
+            {
+                cout << "Invalid TTL!" << endl;
+            }
+            else
+            {
+                db.set(key, value, ttl);
+                cout << "Value Stored Successfully" << endl;
+            }
         }
         else if (command == "GET")
         {
             cin >> key;
-            cout << db.get(key) << endl;
+            auto result = db.get(key);
+
+            if (result.has_value())
+            {
+                cout << result.value() << endl;
+            }
+            else
+            {
+                cout << "Key not found!" << endl;
+            }
         }
         else if (command == "DELETE")
         {
