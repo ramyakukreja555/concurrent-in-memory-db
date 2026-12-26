@@ -5,19 +5,31 @@
 #include <list>
 #include <chrono>
 #include<sstream>
+#include<mutex>
 using namespace std;
 class Database
 {
 private:
+    mutex mtx;
     unordered_map<string, string> data;
     list<string> usageOrder;
     unordered_map<string, list<string>::iterator> position;
     unordered_map<string, chrono::steady_clock::time_point> expiryTime;
     size_t capacity = 3;
+    bool removeUnlocked(const string &key){
+        if(data.erase(key)==1){
+            usageOrder.erase(position[key]);
+            position.erase(key);
+            expiryTime.erase(key);
+            return true;
+        }
+        return false;
+    }
 
 public:
     void set(const string &key, const string &value, int ttl = 0)
     {
+         lock_guard<mutex> lock(mtx);
         if (ttl < 0)
             return;
         if (data.find(key) != data.end())
@@ -56,13 +68,14 @@ public:
 
     std::optional<string> get(const string &key)
     {
+         lock_guard<mutex> lock(mtx);
         auto it = data.find(key);
         if (it != data.end())
         {
             auto exp = expiryTime.find(key);
             if (exp != expiryTime.end() && chrono::steady_clock::now() >= exp->second)
             {
-                remove(key);
+                removeUnlocked(key);
                 return nullopt;
             }
             usageOrder.erase(position[key]);
@@ -77,17 +90,12 @@ public:
     }
     bool remove(const string &key)
     {
-        if (data.erase(key) == 1)
-        {
-            usageOrder.erase(position[key]);
-            position.erase(key);
-            expiryTime.erase(key);
-            return true;
-        }
-        return false;
+        lock_guard <mutex>lock(mtx);
+        return removeUnlocked(key);
     }
     bool exists(const string &key)
     {
+        lock_guard<mutex> lock(mtx);
         auto it = data.find(key);
 
         if (it == data.end())
@@ -100,7 +108,7 @@ public:
         if (exp != expiryTime.end() &&
             chrono::steady_clock::now() >= exp->second)
         {
-            remove(key);
+            removeUnlocked(key);
             return false;
         }
 
